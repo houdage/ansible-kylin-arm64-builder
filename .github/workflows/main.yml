@@ -41,14 +41,14 @@ jobs:
             -v ${{ github.workspace }}/output:/output \
             rockylinux:8 bash -c '
               set -ex
-              dnf install -y python36 python36-pip python36-devel \
+              dnf install -y python3-pip python3-devel python3-wheel \
                 gcc gcc-c++ openssl-devel libffi-devel rust cargo \
                 rpm-build tar gzip
 
-              python3.6 -m pip install --upgrade "pip==21.3.1" "setuptools==59.6.0" wheel
+              python3 -m pip install --upgrade "pip==21.3.1" "setuptools==59.6.0" wheel
 
               mkdir -p /wheels
-              python3.6 -m pip wheel --wheel-dir /wheels \
+              python3 -m pip wheel --wheel-dir /wheels \
                 ansible==2.8.8 \
                 "Jinja2==2.11.3" \
                 "MarkupSafe==2.0.1" \
