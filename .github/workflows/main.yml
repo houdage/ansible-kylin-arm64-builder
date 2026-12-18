@@ -11,35 +11,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build wheels and RPM inside ARM64 Rocky 8 container
+      - name: Prepare RPM spec
         run: |
           mkdir -p output
-          docker run --rm --platform linux/arm64 \
-            -v ${{ github.workspace }}/output:/output \
-            rockylinux:8 bash -c '
-              set -ex
-              dnf install -y python36 python36-pip python36-devel \
-                gcc gcc-c++ openssl-devel libffi-devel \
-                rpm-build tar gzip
-
-              python3.6 -m pip install --upgrade "pip==21.3.1" "setuptools==59.6.0" wheel
-
-              mkdir -p /wheels
-              python3.6 -m pip wheel --wheel-dir /wheels \
-                ansible==2.9.27 \
-                "Jinja2<3.1" \
-                "MarkupSafe<2.1" \
-                "PyYAML<6.0" \
-                "cryptography==3.3.2" \
-                "paramiko<3.0" \
-                six pycparser cffi bcrypt pynacl passlib
-
-              tar -czf /output/ansible-py36-arm64-wheels.tar.gz -C /wheels .
-
-              mkdir -p /root/rpmbuild/SPECS
-              cat > /root/rpmbuild/SPECS/ansible-offline.spec << "EOF"
+          cat > output/ansible-offline.spec << 'EOF'
           Name: ansible-offline
-          Version: 2.9.27
+          Version: 2.8.8
           Release: 1.ky10
           Summary: Ansible offline wheels for Python 3.6 ARM64
           License: GPLv3
@@ -58,6 +35,32 @@ jobs:
           /opt/ansible-wheels/*
           EOF
 
+      - name: Build wheels and RPM inside ARM64 Rocky 8 container
+        run: |
+          docker run --rm --platform linux/arm64 \
+            -v ${{ github.workspace }}/output:/output \
+            rockylinux:8 bash -c '
+              set -ex
+              dnf install -y python36 python36-pip python36-devel \
+                gcc gcc-c++ openssl-devel libffi-devel rust cargo \
+                rpm-build tar gzip
+
+              python3.6 -m pip install --upgrade "pip==21.3.1" "setuptools==59.6.0" wheel
+
+              mkdir -p /wheels
+              python3.6 -m pip wheel --wheel-dir /wheels \
+                ansible==2.8.8 \
+                "Jinja2==2.11.3" \
+                "MarkupSafe==2.0.1" \
+                "PyYAML==5.4.1" \
+                "cryptography==3.3.2" \
+                "paramiko==2.12.0" \
+                six pycparser cffi bcrypt pynacl passlib
+
+              tar -czf /output/ansible-py36-arm64-wheels.tar.gz -C /wheels .
+
+              mkdir -p /root/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+              cp /output/ansible-offline.spec /root/rpmbuild/SPECS/
               rpmbuild -bb --define "_topdir /root/rpmbuild" /root/rpmbuild/SPECS/ansible-offline.spec
               cp /root/rpmbuild/RPMS/noarch/*.rpm /output/
             '
@@ -66,4 +69,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ansible-kylin-v10-arm64-py36
-          path: output/*
+          path: |
+            output/*.rpm
+            output/ansible-py36-arm64-wheels.tar.gz
