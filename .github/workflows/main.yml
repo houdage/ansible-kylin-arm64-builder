@@ -1,0 +1,69 @@
+name: Build Ansible for Kylin V10 ARM64 Python 3.6
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build wheels and RPM inside ARM64 Rocky 8 container
+        run: |
+          mkdir -p output
+          docker run --rm --platform linux/arm64 \
+            -v ${{ github.workspace }}/output:/output \
+            rockylinux:8 bash -c '
+              set -ex
+              dnf install -y python36 python36-pip python36-devel \
+                gcc gcc-c++ openssl-devel libffi-devel \
+                rpm-build tar gzip
+
+              python3.6 -m pip install --upgrade "pip==21.3.1" "setuptools==59.6.0" wheel
+
+              mkdir -p /wheels
+              python3.6 -m pip wheel --wheel-dir /wheels \
+                ansible==2.9.27 \
+                "Jinja2<3.1" \
+                "MarkupSafe<2.1" \
+                "PyYAML<6.0" \
+                "cryptography==3.3.2" \
+                "paramiko<3.0" \
+                six pycparser cffi bcrypt pynacl passlib
+
+              tar -czf /output/ansible-py36-arm64-wheels.tar.gz -C /wheels .
+
+              mkdir -p /root/rpmbuild/SPECS
+              cat > /root/rpmbuild/SPECS/ansible-offline.spec << "EOF"
+          Name: ansible-offline
+          Version: 2.9.27
+          Release: 1.ky10
+          Summary: Ansible offline wheels for Python 3.6 ARM64
+          License: GPLv3
+          BuildArch: noarch
+          AutoReqProv: no
+          Requires: python3
+
+          %description
+          Offline wheels bundle for Ansible on Python 3.6 ARM64.
+
+          %install
+          mkdir -p %{buildroot}/opt/ansible-wheels
+          cp /wheels/* %{buildroot}/opt/ansible-wheels/
+
+          %files
+          /opt/ansible-wheels/*
+          EOF
+
+              rpmbuild -bb --define "_topdir /root/rpmbuild" /root/rpmbuild/SPECS/ansible-offline.spec
+              cp /root/rpmbuild/RPMS/noarch/*.rpm /output/
+            '
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ansible-kylin-v10-arm64-py36
+          path: output/*
